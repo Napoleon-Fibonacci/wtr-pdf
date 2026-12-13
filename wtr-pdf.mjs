@@ -1559,8 +1559,172 @@ async function buildNovelPdf(session, novel) {
   };
 }
 
-async function processKeyword(session, keyword) {
-  const novels = (await searchNovels(session, keyword)).slice(0, session.limit);
+function decodeBase64Utf8(b64) {
+  if (!b64) return "";
+  try {
+    return Buffer.from(String(b64), "base64").toString("utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
+function parseNovelRef(input) {
+  const raw = String(input || "").trim();
+  const urlMatch = raw.match(/\/novel\/(\d+)(?:\/([^/?#]+))?/i);
+  if (urlMatch) {
+    return { type: "url", rawId: Number(urlMatch[1]), slug: urlMatch[2] || "" };
+  }
+  if (/^\d+$/.test(raw)) {
+    return { type: "id", rawId: Number(raw), slug: "" };
+  }
+  return { type: "keyword", query: raw };
+}
+
+async function resolveNovelsFromInput(session, input, limit, allowIdStub = false) {
+  const ref = parseNovelRef(input);
+  if (ref.type === "url") {
+    const query = ref.slug || String(ref.rawId);
+    const list = ref.slug ? await searchNovels(session, query) : [];
+    const exact = list.find((n) => Number(n.raw_id) === ref.rawId);
+    if (exact) return [exact];
+    if (list.length) return [list[0]];
+    if (allowIdStub) {
+      return [{ raw_id: ref.rawId, slug: ref.slug, data: { title: ref.slug.replace(/-/g, " ") || `Novel ${ref.rawId}` } }];
+    }
+    throw new Error(`Novel dari URL tidak ditemukan via search (${input})`);
+  }
+  if (ref.type === "id") {
+    if (allowIdStub) {
+      return [{ raw_id: ref.rawId, slug: "", data: { title: `Novel ${ref.rawId}` } }];
+    }
+    throw new Error(`Pakai URL lengkap (/novel/${ref.rawId}/<slug>) atau kata kunci judul untuk generate PDF.`);
+  }
+  return (await searchNovels(session, ref.query)).slice(0, limit);
+}
+
+function formatNovelSummary(session, novel) {
+  const slug = novel.slug || "";
+  const url = slug
+    ? `${session.baseUrl}/${session.locale}/novel/${novel.raw_id}/${slug}`
+    : `${session.baseUrl}/${session.locale}/novel/${novel.raw_id}`;
+  const rawTitle = stripTokens(novel.data?.raw?.title) || decodeBase64Utf8(novel.data?.raw_title_b64);
+  const rawAuthor = stripTokens(novel.data?.raw?.author || novel.author);
+  return {
+    raw_id: novel.raw_id,
+    id: novel.id ?? null,
+    slug: slug || null,
+    title: stripTokens(novel.data?.title),
+    raw_title: rawTitle || null,
+    author: stripTokens(novel.data?.author),
+    raw_author: rawAuthor || null,
+    url,
+    image: novel.data?.image || null,
+    chapter_count: novel.chapter_count ?? null,
+    views: novel.view ?? null,
+    in_library: novel.in_library ?? null,
+    rating: novel.rating ?? null,
+    total_rate: novel.total_rate ?? null,
+    power: novel.power ?? null,
+    verified: novel.verified ?? null,
+    status: novel.status ?? null,
+    created_at: novel.created_at ?? null,
+    updated_at: novel.updated_at ?? null,
+    synopsis: stripTokens(novel.data?.description),
+  };
+}
+
+async function translateSummaryFields(session, summaries) {
+  if (!session.translateTo || session.translateTo.toLowerCase() === "none" || !summaries.length) {
+    return summaries;
+  }
+  const cache = new Map();
+  const stats = { translatedSegments: 0, failedSegments: 0, detectedSource: "" };
+  const queue = [];
+  const metaMap = [];
+  for (let i = 0; i < summaries.length; i++) {
+    const item = summaries[i];
+    const titleIdx = queue.length;
+    queue.push(item.title || "");
+    const descParts = item.synopsis ? item.synopsis.split(/\r?\n+/).filter((s) => s.trim()) : [];
+    const descStart = queue.length;
+    queue.push(...descParts);
+    metaMap.push({ i, titleIdx, descStart, descLen: descParts.length });
+  }
+  const translated = await translateStrings(queue, session, cache, stats);
+  return summaries.map((item, idx) => {
+    const m = metaMap[idx];
+    return {
+      ...item,
+      title: translated[m.titleIdx] || item.title,
+      synopsis: m.descLen ? translated.slice(m.descStart, m.descStart + m.descLen).join("\n\n") : item.synopsis,
+    };
+  });
+}
+
+async function searchNovelSummaries(session, input, searchLimit) {
+  const novels = await resolveNovelsFromInput(session, input, searchLimit, true);
+  const summaries = novels.map((n) => formatNovelSummary(session, n));
+  return translateSummaryFields(session, summaries);
+}
+
+async function buildNovelDetail(session, novel, chapterLimit = null) {
+  const list = (await getChapters(session, novel.raw_id)).slice().sort((a, b) => a.order - b.order);
+  const unlockedCount = list.filter((c) => !c.locked).length;
+  const picked = Number.isFinite(chapterLimit) && chapterLimit > 0 ? list.slice(0, chapterLimit) : list;
+  const base = formatNovelSummary(session, novel);
+  if (!base.chapter_count) base.chapter_count = list.length;
+
+  let chaptersOut = picked.map((c) => ({
+    chapter: c.order,
+    id: c.id ?? null,
+    title: stripTokens(c.title || ""),
+    raw_title: stripTokens(c.name || "") || null,
+    locked: Boolean(c.locked),
+    updated_at: c.updated_at ?? null,
+    url: base.slug ? `${base.url}/chapter-${c.order}` : null,
+  }));
+
+  if (session.translateTo && session.translateTo.toLowerCase() !== "none") {
+    const [trBase] = await translateSummaryFields(session, [base]);
+    base.title = trBase.title;
+    base.synopsis = trBase.synopsis;
+    const cache = new Map();
+    const stats = { translatedSegments: 0, failedSegments: 0, detectedSource: "" };
+    const translatedTitles = await translateStrings(
+      chaptersOut.map((c) => c.title),
+      session,
+      cache,
+      stats,
+    );
+    chaptersOut = chaptersOut.map((c, idx) => ({ ...c, title: translatedTitles[idx] || c.title }));
+  }
+
+  return {
+    ...base,
+    chapter_stats: {
+      total: list.length,
+      unlocked: unlockedCount,
+      locked: list.length - unlockedCount,
+    },
+    chapters: chaptersOut,
+  };
+}
+
+async function processKeyword(session, keyword, options = {}) {
+  if (options.mode === "search") {
+    return searchNovelSummaries(session, keyword, options.searchLimit);
+  }
+  if (options.mode === "detail") {
+    const novels = await resolveNovelsFromInput(session, keyword, session.limit, true);
+    const out = [];
+    for (let i = 0; i < novels.length; i++) {
+      if (i > 0) await sleep(session.delayMs);
+      out.push(await buildNovelDetail(session, novels[i], options.chapterLimit));
+    }
+    return out;
+  }
+
+  const novels = await resolveNovelsFromInput(session, keyword, session.limit, false);
   const result = [];
   for (let i = 0; i < novels.length; i++) {
     if (i > 0) await sleep(session.delayMs);
@@ -1573,11 +1737,16 @@ function parseCliArgs(argv) {
   const overrides = {};
   const rawInputs = [];
   let listLangs = false;
+  let mode = "pdf";
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--list-langs") {
       listLangs = true;
+    } else if (arg === "--search" || arg === "-s") {
+      mode = "search";
+    } else if (arg === "--detail" || arg === "-d") {
+      mode = "detail";
     } else if (arg === "--to" || arg === "-t" || arg === "--lang") {
       if (i + 1 >= argv.length) throw new Error(`Flag ${arg} membutuhkan kode bahasa (mis. id, en, ja, ko)`);
       overrides.translateTo = argv[++i];
@@ -1606,13 +1775,13 @@ function parseCliArgs(argv) {
     }
   }
 
-  return { overrides, rawInputs, listLangs };
+  return { overrides, rawInputs, listLangs, mode };
 }
 
 function readInputs(args) {
   if (!args.length) {
     throw new Error(
-      'Pakai: node wtr-pdf.mjs [--to=<bahasa>] [--chapters=<n>] "<kata kunci>" (cek bahasa: --list-langs)',
+      'Pakai: node wtr-pdf.mjs [--search | --detail] [--to=<bahasa>] [--chapters=<n>] "<kata kunci / URL>" (cek bahasa: --list-langs)',
     );
   }
   const inputs = [];
@@ -1636,7 +1805,7 @@ async function main() {
   const rawArgs = process.argv.slice(2);
   const inputLabel = rawArgs.join(" ");
   try {
-    const { overrides, rawInputs, listLangs } = parseCliArgs(rawArgs);
+    const { overrides, rawInputs, listLangs, mode } = parseCliArgs(rawArgs);
     if (listLangs) {
       console.log(
         JSON.stringify(
@@ -1655,11 +1824,17 @@ async function main() {
     }
     const inputs = readInputs(rawInputs);
     const session = getSessionConfig(overrides);
+    const searchLimit =
+      Number.isFinite(overrides.limit) && overrides.limit > 0
+        ? overrides.limit
+        : Number(process.env.WTR_LIMIT || 0) || 10;
+    const chapterLimit = Number.isFinite(overrides.chapters) && overrides.chapters > 0 ? overrides.chapters : null;
+
     const result = [];
     for (const keyword of inputs) {
-      result.push(...(await processKeyword(session, keyword)));
+      result.push(...(await processKeyword(session, keyword, { mode, searchLimit, chapterLimit })));
     }
-    console.log(JSON.stringify({ status: true, code: 200, input: inputLabel, result }, null, 2));
+    console.log(JSON.stringify({ status: true, code: 200, mode, input: inputLabel, result }, null, 2));
   } catch (err) {
     console.error(err.message);
     console.log(JSON.stringify({ status: false, code: err.status ?? 0, input: inputLabel, result: null }, null, 2));

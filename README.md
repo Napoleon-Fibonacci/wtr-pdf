@@ -1,10 +1,13 @@
 # wtr-pdf
 
-Export novel dari [WTR-Lab](https://wtr-lab.com) menjadi **PDF novel A5 aesthetic**, lengkap dengan resolver glossary otomatis, pembersih token/simbol aneh, warna cover adaptif, dan fitur translate multi-bahasa via Google Translate API.
+Export novel dari [WTR-Lab](https://wtr-lab.com) menjadi **PDF novel A5 aesthetic**, sekaligus fitur **Search** & **Detail Novel**, lengkap dengan resolver glossary otomatis, pembersih token/simbol aneh, warna cover adaptif, dan translate multi-bahasa via Google Translate API.
 
 ## Fitur Utama
 
-- **Search & Fetch Otomatis**: cari novel berdasarkan kata kunci (atau daftar kata kunci dari file `.txt`), ambil daftar chapter terurut, dan baca isinya lengkap dengan retry otomatis.
+- **Search & Detail Novel**:
+  - Mode `--search` (`-s`): cari novel di WTR-Lab (output JSON rapi berisi `raw_id`, judul asli/EN, author, sinopsis, cover, view, dan jumlah chapter; bisa sekalian diterjemahkan dengan `--to`).
+  - Mode `--detail` (`-d`): ambil metadata lengkap + statistik chapter (`total`, `unlocked`, `locked`) + daftar chapter dari kata kunci, URL WTR-Lab, atau `raw_id`.
+- **Fetch & Export PDF Otomatis**: cari novel berdasarkan kata kunci, URL WTR-Lab, atau daftar dari file `.txt`, ambil daftar chapter terurut, dan baca isinya lengkap dengan retry otomatis.
 - **Pembersih Simbol & Glossary**:
   - Resolve placeholder glossary WTR-Lab (`※n⛬`, `※n〓`) memakai `glossary_data.terms`.
   - Bersihkan token `%{...|...}`, escape `\uXXXX`, HTML entities, zero-width chars, serta konversi `[part:...]` menjadi scene-break ornament dan `[image]` menjadi figure.
@@ -30,13 +33,39 @@ npm install
 
 ## Cara Pakai
 
-### 1. Generate PDF (bahasa asli dari WTR-Lab)
+### 1. Search Novel (JSON)
+
+```bash
+# Cari 5 novel teratas
+node wtr-pdf.mjs --search -l 5 "ninja"
+
+# Cari sambil translate judul & sinopsis ke Bahasa Indonesia
+node wtr-pdf.mjs --search --to=id -l 3 "soul land"
+```
+
+### 2. Cek Detail Novel & Daftar Chapter (JSON)
+
+```bash
+# Dari kata kunci (tampilkan 10 chapter pertama)
+node wtr-pdf.mjs --detail -c 10 "ninja"
+
+# Dari URL WTR-Lab langsung (semua chapter + terjemahan Indonesia)
+node wtr-pdf.mjs --detail --to=id "https://wtr-lab.com/id/novel/124549/ninja-world-i-survived-until-the-end-of-the-series-thanks-to-my-divine-skills"
+
+# Dari raw_id (daftar chapter langsung)
+node wtr-pdf.mjs --detail 124549
+```
+
+### 3. Generate PDF (bahasa asli dari WTR-Lab)
 
 ```bash
 node wtr-pdf.mjs "ninja"
+
+# Bisa juga langsung dari URL WTR-Lab
+node wtr-pdf.mjs -c 3 "https://wtr-lab.com/id/novel/124549/ninja-world-i-survived-until-the-end-of-the-series-thanks-to-my-divine-skills"
 ```
 
-### 2. Dengan Translate ke Bahasa Lain
+### 4. Dengan Translate ke Bahasa Lain
 
 ```bash
 # Bahasa Indonesia, 2 chapter
@@ -50,15 +79,15 @@ node wtr-pdf.mjs --lang=ko -c 3 "one piece"
 node wtr-pdf.mjs --to=ar -c 2 "bad women"
 ```
 
-### 3. Batch dari File Teks
+### 5. Batch dari File Teks
 
-Buat file `keywords.txt` (satu kata kunci per baris), lalu jalankan:
+Buat file `keywords.txt` (satu kata kunci / URL per baris), lalu jalankan:
 
 ```bash
 node wtr-pdf.mjs --to=id -c 5 keywords.txt
 ```
 
-### 4. Cek Daftar Bahasa Populer & Alias
+### 6. Cek Daftar Bahasa Populer & Alias
 
 ```bash
 node wtr-pdf.mjs --list-langs
@@ -68,10 +97,12 @@ node wtr-pdf.mjs --list-langs
 
 | Flag | Deskripsi | Contoh |
 | --- | --- | --- |
+| `--search`, `-s` | Mode search novel (keluaran JSON tanpa render PDF, default `-l 10`) | `--search -l 5 "ninja"` |
+| `--detail`, `-d` | Mode detail novel + daftar chapter (kata kunci, URL WTR-Lab, atau `raw_id`) | `--detail -c 20 "ninja"` |
 | `--to=<kode>`, `-t <kode>`, `--lang=<kode>` | Bahasa target Google Translate (semua kode ISO/BCP-47 didukung + alias seperti `indo`, `jepang`, `korea`, `arab`) | `--to=id`, `-t ja` |
 | `--from=<kode>` | Bahasa sumber (default: `auto`) | `--from=en` |
-| `--chapters=<n>`, `-c <n>` | Jumlah chapter per novel (default: `1`) | `-c 5` |
-| `--limit=<n>`, `-l <n>` | Jumlah novel dari hasil search (default: `1`) | `-l 2` |
+| `--chapters=<n>`, `-c <n>` | Jumlah chapter untuk PDF / batas daftar chapter di `--detail` | `-c 5` |
+| `--limit=<n>`, `-l <n>` | Jumlah novel dari hasil search (default: `1` untuk PDF/detail, `10` untuk `--search`) | `-l 2` |
 | `--google-key=<key>` | Opsional: API key Google Cloud Translation v2 | `--google-key=AIza...` |
 | `--list-langs` | Tampilkan daftar bahasa populer beserta alias dalam JSON | `node wtr-pdf.mjs --list-langs` |
 
