@@ -110,11 +110,13 @@ node wtr-pdf.mjs --list-langs
 
 | Variabel | Default | Keterangan |
 | --- | --- | --- |
+| `WTR_BASE_URL` | `https://wtr-lab.com` | Base URL target |
 | `WTR_CHAPTERS` | `1` | Jumlah chapter per novel |
 | `WTR_LIMIT` | `1` | Jumlah hasil search per kata kunci |
 | `WTR_LOCALE` | `id` | Locale URL WTR-Lab (`id` / `en`) |
-| `WTR_SERVICE` | `ai` | Layanan baca WTR-Lab |
-| `WTR_COOKIE` | `""` | Cookie opsional jika diperlukan |
+| `WTR_SERVICE` | `ai` | Layanan baca WTR-Lab (`ai`, `web`, `webplus`) |
+| `WTR_COOKIE` | `""` | Cookie login opsional untuk chapter terkunci |
+| `WTR_USER_AGENT` | Chrome UA | User-Agent HTTP request |
 | `OUT_DIR` | `./output/wtr-pdf` | Folder output file PDF |
 | `DELAY_MS` | `1500` | Jeda antar request chapter (ms) |
 | `TRANSLATE_TO` / `TARGET_LANG` | `""` | Bahasa target translate default |
@@ -122,6 +124,7 @@ node wtr-pdf.mjs --list-langs
 | `GOOGLE_TRANSLATE_API_KEY` | `""` | API key resmi Google Cloud Translation v2 |
 | `TRANSLATE_DELAY_MS` | `250` | Jeda antar request batch translate (ms) |
 | `CHROME_PATH` | `""` | Path custom executable Chrome/Chromium/Edge |
+| `PDF_DEBUG_HTML` | `""` | Isi `1` untuk ikut simpan file `.html` sebelum dirender ke PDF |
 
 **Contoh di PowerShell (Windows):**
 
@@ -129,21 +132,30 @@ node wtr-pdf.mjs --list-langs
 $env:WTR_CHAPTERS="5"; $env:TRANSLATE_TO="id"; node wtr-pdf.mjs "one piece"
 ```
 
+**Contoh di Bash (Linux/macOS):**
+
+```bash
+WTR_CHAPTERS=5 TRANSLATE_TO=id node wtr-pdf.mjs "one piece"
+```
+
 ## Format Output JSON
 
-Script mencetak ringkasan hasil ke `stdout`:
+Script mencetak hasil terstruktur ke `stdout` sesuai mode yang dijalankan (`pdf`, `search`, atau `detail`). Jika gagal, keluar `"status": false` dan `"result": null`.
+
+### Mode PDF (`default`)
 
 ```json
 {
   "status": true,
   "code": 200,
+  "mode": "pdf",
   "input": "--to=id -c 2 ninja",
   "result": [
     {
-      "title": "...",
-      "author": "...",
-      "url": "https://wtr-lab.com/id/novel/...",
-      "pdf": "...\\output\\wtr-pdf\\...-ch1-2-id.pdf",
+      "title": "Dunia Ninja: Saya Bertahan Hingga Akhir Seri Berkat Keterampilan Ilahi Saya",
+      "author": "AI Kun",
+      "url": "https://wtr-lab.com/id/novel/124549/ninja-world-i-survived-until-the-end-of-the-series-thanks-to-my-divine-skills",
+      "pdf": "C:\\...\\output\\wtr-pdf\\ninja-world-i-survived-until-the-end-of-the-series-thanks-to-ch1-2-id.pdf",
       "translation": {
         "from": "en",
         "to": "id",
@@ -162,12 +174,93 @@ Script mencetak ringkasan hasil ke `stdout`:
         "brokenImagesRemoved": 0
       },
       "chapters": [
-        { "chapter": 1, "title": "...", "error": null }
+        {
+          "chapter": 1,
+          "title": "Saya sudah bertransmigrasi, tetapi sistem cheat saya tidak berfungsi. Apa yang harus saya lakukan?",
+          "error": null
+        },
+        {
+          "chapter": 2,
+          "title": "Pelajaran Pertama Semester Baru",
+          "error": null
+        }
       ]
     }
   ]
 }
 ```
+
+### Mode Search (`--search`)
+
+```json
+{
+  "status": true,
+  "code": 200,
+  "mode": "search",
+  "input": "--search -l 2 ninja",
+  "result": [
+    {
+      "raw_id": 124549,
+      "id": 119041,
+      "slug": "ninja-world-i-survived-until-the-end-of-the-series-thanks-to-my-divine-skills",
+      "title": "Ninja World: I Survived Until the End of the Series Thanks to My Divine Skills",
+      "raw_title": "火影：我靠神功活到全剧终",
+      "author": "AI Kun",
+      "raw_author": "AI焜",
+      "url": "https://wtr-lab.com/id/novel/124549/ninja-world-i-survived-until-the-end-of-the-series-thanks-to-my-divine-skills",
+      "image": "https://img.wtr-lab.com/cdn/series/...",
+      "chapter_count": 375,
+      "views": 2122,
+      "in_library": 31,
+      "rating": null,
+      "total_rate": 0,
+      "power": 21,
+      "verified": true,
+      "status": 0,
+      "created_at": "2026-12-13 10:16:53.554+00",
+      "updated_at": "2026-12-13 08:39:23.713641+00",
+      "synopsis": "..."
+    }
+  ]
+}
+```
+
+### Mode Detail (`--detail`)
+
+```json
+{
+  "status": true,
+  "code": 200,
+  "mode": "detail",
+  "input": "--detail --to=id -c 2 ninja",
+  "result": [
+    {
+      "raw_id": 124549,
+      "title": "Dunia Ninja: Saya Bertahan Hingga Akhir Seri Berkat Keterampilan Ilahi Saya",
+      "chapter_stats": { "total": 375, "unlocked": 240, "locked": 135 },
+      "chapters": [
+        {
+          "chapter": 1,
+          "id": 62370765,
+          "title": "Bab 1: Saya sudah bertransmigrasi, tetapi sistem cheat saya tidak berfungsi. Apa yang harus saya lakukan?",
+          "raw_title": "第1章 穿越了，金手指没来，怎么办",
+          "locked": false,
+          "updated_at": "2026-12-13 08:39:23.558+00",
+          "url": "https://wtr-lab.com/id/novel/124549/ninja-world-i-survived-until-the-end-of-the-series-thanks-to-my-divine-skills/chapter-1"
+        }
+      ]
+    }
+  ]
+}
+```
+
+## Catatan & Troubleshooting
+
+- **Format nama file PDF**: otomatis menjadi `<slug>-ch<awal>-<akhir>[-<kode-bahasa>].pdf` (mis. `...-ch1-2-id.pdf`) sehingga hasil terjemahan tiap bahasa tidak saling menimpa dan aman dari batas panjang path Windows.
+- **Chapter terkunci (`locked: true`)**: jika chapter butuh login, isi `WTR_COOKIE` dari session browser kamu; tanpa cookie, chapter terkunci tetap tercatat rapi di halaman PDF tanpa menghentikan chapter lainnya.
+- **Rate limit Google Translate (`HTTP 429`)**: untuk batch puluhan chapter sekaligus pada mode gratis `google-gtx`, naikkan `TRANSLATE_DELAY_MS` (mis. `500`–`800`) atau gunakan `GOOGLE_TRANSLATE_API_KEY`.
+- **Browser tidak terdeteksi**: set `CHROME_PATH` ke lokasi `chrome.exe` / `msedge.exe` / `chromium`, atau unduh browser Puppeteer dengan `npx puppeteer browsers install chrome`.
+- **Bahasa RTL (`ar`, `fa`, `he`, `ur`)**: paragraf isi dan sinopsis otomatis dirapikan `dir="rtl"` tanpa drop cap Latin.
 
 ## Lisensi
 
