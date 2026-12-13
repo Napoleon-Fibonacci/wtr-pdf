@@ -1,0 +1,18 @@
+{
+  "name": "wtr-pdf",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Search, clean glossary tokens, translate via Google API, and export WTR-Lab novels to aesthetic A5 PDFs.",
+  "main": "wtr-pdf.mjs",
+  "scripts": {
+    "start": "node wtr-pdf.mjs",
+    "langs": "node wtr-pdf.mjs --list-langs"
+  },
+  "dependencies": {
+    "puppeteer": "^25.16.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}
