@@ -4,6 +4,12 @@
   "type": "module",
   "description": "Search, clean glossary tokens, translate via Google API, and export WTR-Lab novels to aesthetic A5 PDFs.",
   "main": "wtr-pdf.mjs",
+  "author": "Ditzzx",
+  "homepage": "https://github.com/Napoleon-Fibonacci/wtr-pdf#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Napoleon-Fibonacci/wtr-pdf.git"
+  },
   "scripts": {
     "start": "node wtr-pdf.mjs",
     "langs": "node wtr-pdf.mjs --list-langs"

@@ -262,6 +262,15 @@ Script mencetak hasil terstruktur ke `stdout` sesuai mode yang dijalankan (`pdf`
 - **Browser tidak terdeteksi**: set `CHROME_PATH` ke lokasi `chrome.exe` / `msedge.exe` / `chromium`, atau unduh browser Puppeteer dengan `npx puppeteer browsers install chrome`.
 - **Bahasa RTL (`ar`, `fa`, `he`, `ur`)**: paragraf isi dan sinopsis otomatis dirapikan `dir="rtl"` tanpa drop cap Latin.
 
+## Info & Credit
+
+- **Name**: `wtr-pdf`
+- **Creator**: Ditzzx
+- **Category**: Search, Detail & PDF Converter
+- **Base**: https://wtr-lab.com
+- **Code**: https://github.com/Napoleon-Fibonacci/wtr-pdf
+- **Sumber**: https://whatsapp.com/channel/0029VbCHRSDAzNboLatr0W0o
+
 ## Lisensi
 
 MIT

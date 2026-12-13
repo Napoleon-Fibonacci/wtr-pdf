@@ -1,11 +1,11 @@
 /**
- ❉ Name   : wtr-pdf
- ❉ Creator : Ditzzx
- ❉ Category : Converter
- ❉ Base    : https://wtr-lab.com
- ❉ Code    : -
- ❉ Sumber  : -
- ❉ *Note* : Search + baca novel wtr-lab, resolve glossary/simbol aneh, lalu simpan jadi PDF novel A5 aesthetic.
+ ❉ Name     : wtr-pdf
+ ❉ Creator  : Ditzzx
+ ❉ Category : Search, Detail & PDF Converter
+ ❉ Base     : https://wtr-lab.com
+ ❉ Code     : https://github.com/Napoleon-Fibonacci/wtr-pdf
+ ❉ Sumber   : https://whatsapp.com/channel/0029VbCHRSDAzNboLatr0W0o
+ ❉ *Note*   : Search, detail, translate Google API, resolve glossary/simbol, lalu simpan jadi PDF novel A5 aesthetic.
 **/
 import fs from "node:fs";
 import path from "node:path";
